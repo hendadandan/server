@@ -126,7 +126,11 @@ hook.target.path = new Set([
 	'/api/usertool/sound/mobile/animationList',
 	'/api/usertool/sound/mobile/all',
 	'/api/usertool/sound/mobile/detail',
+	'/api/usertool/sound/twinkle/all',
+	'/api/usertool/sound/personal',
+	'/api/usertool/sound/mobile/whalecloudnewadd',
 	'/api/vipauth/app/auth/query',
+	'/api/vipauth/app/interests/auth/query',
 	'/api/music-vip-membership/client/vip/info',
 	'/api/music-vip-membership/front/vip/info',
 	'/api/nuser/account/get',
@@ -563,7 +567,7 @@ hook.request.after = (ctx) => {
 						if (key.includes('/usertool/sound/'))
 							unblockSoundEffects(netease.jsonBody[key]);
 					}
-				} else if (netease.path.includes('/vipauth/app/auth/query'))
+				} else if (netease.path.includes('/vipauth/'))
 					return unblockLyricsEffects(netease.jsonBody);
 			})
 			.then(() => {
@@ -1152,7 +1156,13 @@ const unblockSoundEffects = (obj) => {
 			data.map((item) => {
 				if (item.type) item.type = 1;
 			});
-		else if (data.type) data.type = 1;
+		else if (data && data.type) data.type = 1;
+		const walk = (value) => {
+			if (!value || typeof value !== 'object') return;
+			if (value.privilegeType === 'vip') value.privilegeType = 'free';
+			Object.values(value).forEach(walk);
+		};
+		walk(data);
 	}
 };
 
@@ -1164,6 +1174,18 @@ const unblockLyricsEffects = (obj) => {
 			if ('canUse' in item) item.canUse = true;
 			if ('canNotUseReasonCode' in item) item.canNotUseReasonCode = 200;
 		});
+		const walk = (value) => {
+			if (!value || typeof value !== 'object') return;
+			const result = value.authResult;
+			if (result && typeof result === 'object') {
+				result.canUse = true;
+				result.canShow = true;
+				result.canNoUseReasonCode = 0;
+				result.canNotUseGuideContent = null;
+			}
+			Object.values(value).forEach(walk);
+		};
+		walk(data);
 	}
 };
 
