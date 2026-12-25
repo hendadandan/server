@@ -131,6 +131,8 @@ hook.target.path = new Set([
 	'/api/usertool/sound/mobile/whalecloudnewadd',
 	'/api/vipauth/app/auth/query',
 	'/api/vipauth/app/interests/auth/query',
+	'/api/ad/get',
+	'/api/ad/loading/get',
 	'/api/music-vip-membership/client/vip/info',
 	'/api/music-vip-membership/front/vip/info',
 	'/api/nuser/account/get',
@@ -438,7 +440,12 @@ hook.request.before = (ctx) => {
 					}
 
 					if (BLOCK_ADS) {
-						if (netease.path.startsWith('/api/ad')) {
+						if (
+							netease.path.startsWith('/api/ad') &&
+							!['/api/ad/get', '/api/ad/loading/get'].includes(
+								netease.path
+							)
+						) {
 							ctx.error = new Error('ADs blocked.');
 							ctx.decision = 'close';
 						}
@@ -569,6 +576,11 @@ hook.request.after = (ctx) => {
 					}
 				} else if (netease.path.includes('/vipauth/'))
 					return unblockLyricsEffects(netease.jsonBody);
+				else if (netease.path.startsWith('/api/ad/')) {
+					if (Array.isArray(netease.jsonBody.ads))
+						netease.jsonBody.ads = [];
+					else if (netease.jsonBody.ads) netease.jsonBody.ads = {};
+				}
 			})
 			.then(() => {
 				const inject = (key, value) => {
