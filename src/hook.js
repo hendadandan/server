@@ -131,6 +131,9 @@ hook.target.path = new Set([
 	'/api/usertool/sound/mobile/whalecloudnewadd',
 	'/api/vipauth/app/auth/query',
 	'/api/vipauth/app/interests/auth/query',
+	'/api/usertool/sound/queryAllSound',
+	'/api/v1/user/detail',
+	'/api/v1/user/info',
 	'/api/ad/get',
 	'/api/ad/loading/get',
 	'/api/music-vip-membership/client/vip/info',
@@ -576,6 +579,19 @@ hook.request.after = (ctx) => {
 					}
 				} else if (netease.path.includes('/vipauth/'))
 					return unblockLyricsEffects(netease.jsonBody);
+				else if (
+					netease.path.includes('user/detail') ||
+					netease.path.includes('user/info') ||
+					netease.path.includes('account/get')
+				) {
+					const walk = (value) => {
+						if (!value || typeof value !== 'object') return;
+						if (value.vipType === 0) value.vipType = 11;
+						if (value.viptype === 0) value.viptype = 11;
+						Object.values(value).forEach(walk);
+					};
+					walk(netease.jsonBody);
+				}
 				else if (netease.path.startsWith('/api/ad/')) {
 					if (Array.isArray(netease.jsonBody.ads))
 						netease.jsonBody.ads = [];
@@ -1172,6 +1188,10 @@ const unblockSoundEffects = (obj) => {
 		const walk = (value) => {
 			if (!value || typeof value !== 'object') return;
 			if (value.privilegeType === 'vip') value.privilegeType = 'free';
+			if ('canUse' in value) value.canUse = true;
+			if ('canShow' in value) value.canShow = true;
+			if ('canNoUseReasonCode' in value) value.canNoUseReasonCode = 0;
+			if ('canNotUseGuideContent' in value) value.canNotUseGuideContent = null;
 			Object.values(value).forEach(walk);
 		};
 		walk(data);
