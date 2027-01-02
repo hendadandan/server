@@ -59,6 +59,8 @@ hook.target.host = new Set([
 	'music.163.com',
 	'interface.music.163.com',
 	'interface3.music.163.com',
+	'interface6.music.163.com',
+	'api2.music.163.com',
 	'interfacepc.music.163.com',
 	'apm.music.163.com',
 	'apm3.music.163.com',
@@ -140,6 +142,12 @@ hook.target.path = new Set([
 	'/api/music-vip-membership/front/vip/info',
 	'/api/nuser/account/get',
 	'/api/w/nuser/account/get',
+	// VIP pill/icon interfaces: without these the Mac/phone pill keeps
+	// showing the recharge price even though vip/info is patched.
+	'/api/delivery/cashier/pc/vip/icon',
+	'/api/resniche/mypage/vip/icon/info/get',
+	'/api/resniche/mypage/price',
+	'/api/mine/rn/header/info/get',
 ]);
 
 // The membership state reaches the client on two unrelated responses, and both
@@ -164,6 +172,8 @@ const domainList = [
 	'y.163.com',
 	'interface.music.163.com',
 	'interface3.music.163.com',
+	'interface6.music.163.com',
+	'api2.music.163.com',
 ];
 
 /**
@@ -757,6 +767,67 @@ const applyLocalVip = (netease) => {
 			logger.debug(`Applied the local VIP on ${path}.`);
 		}
 	});
+
+	if (patchVipPill(netease)) {
+		logger.debug(`Applied the local VIP pill on ${netease.path}.`);
+	}
+};
+
+const VIP_ICON_URL =
+	'https://p6.music.126.net/obj/wonDlsKUwrLClGjCm8Kx/32582185437/838c/3e35/26c7/1483dd70f2bbbf601f095dff56c603b8.png';
+
+/**
+ * The VIP pill next to the nickname is fed by its own icon interfaces, not
+ * by vip/info: Mac reads delivery/cashier/pc/vip/icon, the phone reads
+ * resniche/mypage/vip/icon/info/get (whose nonVipButton carries the
+ * "开通VIP" price text) plus the mine header privilege. Left untouched,
+ * the pill reverts to the recharge price seconds after opening the app.
+ *
+ * @param {{ path: string, jsonBody: Record<string, any> }} netease
+ * @return {boolean} Whether the response was patched.
+ */
+const patchVipPill = (netease) => {
+	const data = netease.jsonBody && netease.jsonBody.data;
+	if (!data || typeof data !== 'object') return false;
+	const vipType = ENABLE_LOCAL_SVIP ? 100 : 11;
+	const vipTagText = ENABLE_LOCAL_SVIP ? 'SVIP·续' : 'VIP·续';
+
+	if (netease.path.includes('vip/icon')) {
+		data.vipType = vipType;
+		data.vipTagText = vipTagText;
+		if (data.nonVipButton) data.nonVipButton = null;
+		data.vipIconDelivery = {
+			vipType,
+			vipLevel: 7,
+			picUrl: VIP_ICON_URL,
+			iconUrl: VIP_ICON_URL,
+			vipTagText,
+		};
+		if (data.abTestResultDto) {
+			data.abTestResultDto.vipType = vipType;
+			data.abTestResultDto.priceText = vipTagText;
+		}
+		return true;
+	}
+	if (netease.path.includes('resniche/mypage/price')) {
+		data.text = vipTagText;
+		data.textHighlight = '';
+		return true;
+	}
+	if (netease.path.includes('mine/rn/header')) {
+		if (data.privilege) {
+			for (const key of ['associator', 'musicPackage', 'redplus', 'albumVip']) {
+				if (!data.privilege[key]) continue;
+				data.privilege[key].vipLevel = 7;
+				data.privilege[key].iconUrl = VIP_ICON_URL;
+				data.privilege[key].dynamicIconUrl = VIP_ICON_URL;
+				data.privilege[key].expireTime = Date.now() + 31622400000;
+			}
+		}
+		if (data.headerInfo) data.headerInfo.logVipType = vipType;
+		return true;
+	}
+	return false;
 };
 
 /**
@@ -772,8 +843,8 @@ const patchVipEntitlement = (info) => {
 		return false;
 
 	const defaultPackage = {
-		iconUrl: null,
-		dynamicIconUrl: null,
+		iconUrl: VIP_ICON_URL,
+		dynamicIconUrl: VIP_ICON_URL,
 		isSign: false,
 		isSignIap: false,
 		isSignDeduct: false,
@@ -784,6 +855,8 @@ const patchVipEntitlement = (info) => {
 	try {
 		const nowTime = info.data.now || new Date().getTime();
 		const expireTime = nowTime + 31622400000;
+		info.data.isVip = true;
+		info.data.vipType = ENABLE_LOCAL_SVIP ? 100 : 11;
 		info.data.redVipLevel = vipLevel;
 		info.data.redVipAnnualCount = 1;
 
@@ -792,6 +865,8 @@ const patchVipEntitlement = (info) => {
 			...info.data.musicPackage,
 			vipCode: 230,
 			vipLevel,
+			iconUrl: VIP_ICON_URL,
+			dynamicIconUrl: VIP_ICON_URL,
 			expireTime,
 		};
 
@@ -800,6 +875,8 @@ const patchVipEntitlement = (info) => {
 			...info.data.associator,
 			vipCode: 100,
 			vipLevel,
+			iconUrl: VIP_ICON_URL,
+			dynamicIconUrl: VIP_ICON_URL,
 			expireTime,
 		};
 
